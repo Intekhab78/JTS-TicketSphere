@@ -1,4 +1,4 @@
-const DEFAULT_PRODUCTION_ORIGIN = 'https://supportdesk-backend-kn60.onrender.com';
+const DEFAULT_PRODUCTION_ORIGIN = 'https://ticketsphereapi.jtsonline.shop';
 const env = import.meta.env || {};
 
 const isLocalHost = (value) =>
@@ -6,40 +6,38 @@ const isLocalHost = (value) =>
 
 const normalizeUrl = (value) => value?.replace(/\/+$/, '');
 
-const getApiUrl = () => {
-    const envUrl = normalizeUrl(env.VITE_API_URL);
-
-    if (envUrl) {
-        return envUrl;
+// Synchronously check if local backend is active
+const isLocalBackendActive = () => {
+    try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', 'http://localhost:5000/api/health', false); // Sync request
+        xhr.send();
+        return xhr.status === 200;
+    } catch (e) {
+        return false;
     }
-
-    if (env.DEV) {
-        return 'http://localhost:5000/api';
-    }
-
-    return `${DEFAULT_PRODUCTION_ORIGIN}/api`;
 };
 
-const getSocketUrl = () => {
-    const envUrl = normalizeUrl(env.VITE_SOCKET_URL);
-
+// Determine active origin
+const getActiveOrigin = () => {
+    const envUrl = normalizeUrl(env.VITE_SOCKET_URL || env.VITE_API_URL);
     if (envUrl) {
+        if (envUrl.endsWith('/api')) return envUrl.slice(0, -4);
         return envUrl;
     }
 
-    const apiUrl = getApiUrl();
-
-    if (apiUrl.endsWith('/api')) {
-        return apiUrl.slice(0, -4);
-    }
-
-    if (isLocalHost(apiUrl) || env.DEV) {
+    // Ping local backend. If active, use local. Else, use production.
+    if (isLocalBackendActive()) {
+        console.log("⚡ JTS-TicketSphere: Connected to Local Backend (http://localhost:5000)");
         return 'http://localhost:5000';
+    } else {
+        console.log("⚡ JTS-TicketSphere: Connected to Production Backend (https://ticketsphereapi.jtsonline.shop)");
+        return DEFAULT_PRODUCTION_ORIGIN;
     }
-
-    return DEFAULT_PRODUCTION_ORIGIN;
 };
 
-export const API_URL = getApiUrl();
-export const SOCKET_URL = getSocketUrl();
-export const API_ORIGIN = SOCKET_URL;
+const ACTIVE_ORIGIN = getActiveOrigin();
+
+export const SOCKET_URL = ACTIVE_ORIGIN;
+export const API_URL = `${ACTIVE_ORIGIN}/api`;
+export const API_ORIGIN = ACTIVE_ORIGIN;
